@@ -1,0 +1,17 @@
+flowchart LR
+    U[Users / Admin] -->|HTTPS| V[Vercel\nReact + Vite SPA]
+    V -->|CORS restricted /api| N[Nginx TLS reverse proxy\nEC2]
+    N --> G[Gunicorn]
+    G --> D[Gunicorn Django workers]
+    D -->|Private MySQL 3306| R[(Amazon RDS MySQL\nMulti-AZ recommended)]
+    D -->|IAM role credentials| S[Amazon S3\nService images]
+    D -->|SMTP| E[Email provider]
+    D -->|Logs| CW[CloudWatch Agent / Logs]
+    subgraph AWS
+      N
+      G
+      D
+      R
+      S
+      CW
+    end
