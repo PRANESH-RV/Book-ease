@@ -16,7 +16,7 @@ BookEase addresses these problems with one searchable catalog, category-specific
 - Keep prices and availability calculations on the backend.
 - Protect customer and administrator operations with authentication and role permissions.
 - Store all production service and booking data in MySQL.
-- Support private S3 image storage, AWS EC2 hosting, RDS, Vercel, HTTPS, and auditable administration.
+- Support Vercel-hosted frontend and Django API services, MySQL, private S3 image storage, HTTPS, and auditable administration.
 
 ## 3. Technology Stack
 
@@ -26,22 +26,23 @@ BookEase addresses these problems with one searchable catalog, category-specific
 | Backend | Python, Django 5, Django REST Framework, SimpleJWT, django-environ |
 | Database | SQLite for local development/tests; MySQL 8 on Amazon RDS |
 | Storage | Local Django media storage for development; Amazon S3 and CloudFront for production |
-| Infrastructure | Amazon EC2, Amazon RDS, Amazon S3, CloudFront, Nginx, Gunicorn, systemd |
-| Frontend hosting | Vercel |
-| TLS | Nginx with Let's Encrypt/Certbot |
+| Hosting | One Vercel Django application serving the React/Vite frontend and API |
+| Data and media | Amazon RDS MySQL, Amazon S3, optional CloudFront |
+| Alternative backend hosting | Amazon EC2, Nginx, Gunicorn, systemd (see the separate AWS guide) |
+| TLS | Vercel-managed HTTPS; Let's Encrypt/Certbot for the EC2 alternative |
 
 ## 4. System Architecture
 
 ```mermaid
 flowchart LR
-    User[Customer or Administrator] -->|HTTPS| V[Vercel\nReact/Vite SPA]
-    V -->|CORS and CSRF\nBearer JWT + refresh cookie| N[Nginx\nTLS reverse proxy]
-    N --> G[Gunicorn\nDjango REST Framework]
-    G --> R[(Amazon RDS\nMySQL 8)]
-    G -->|EC2 IAM role| S[(Amazon S3\nprivate service images)]
-    S --> C[CloudFront\nOrigin Access Control]
-    C --> V
-    G --> E[SMTP provider]
+    User[Customer or Administrator] -->|HTTPS| V[Vercel Django application]
+    V -->|UI routes| F[Built React/Vite frontend]
+    V -->|/api/*| D[Django REST API]
+    D --> R[(Amazon RDS\nMySQL 8)]
+    D -->|Restricted credentials| S[(Amazon S3\nservice images)]
+    S --> C[CloudFront\noptional image delivery]
+    User -->|loads media| C
+    D --> E[SMTP provider]
 ```
 
 The source diagram is maintained at [deploy/architecture.mmd](./deploy/architecture.mmd).
@@ -94,7 +95,6 @@ BookEase/
 │   │   ├── pages/
 │   │   ├── services/
 │   │   └── utils/
-│   └── vercel.json
 ├── backend/
 │   ├── accounts/
 │   ├── services_app/
@@ -105,6 +105,8 @@ BookEase/
 │   └── manage.py
 ├── deploy/
 ├── docs/
+├── requirements.txt
+├── vercel.json
 └── README.md
 ```
 
@@ -200,11 +202,11 @@ Do not use the sample-data command for real production launches.
 ### Frontend
 
 ```text
-VITE_API_BASE_URL=http://127.0.0.1:8000/api
+VITE_API_BASE_URL=/api
 VITE_SERVICE_IMAGE_BASE_URL=
 ```
 
-Set `VITE_API_BASE_URL` to `https://api.example.com/api` in Vercel production.
+For local development, `/api` uses the Vite proxy to Django at `127.0.0.1:8000`. The single-service Vercel deployment uses the same-origin `/api` route handled by Django.
 
 ### Backend
 
@@ -220,9 +222,11 @@ Never commit populated `.env` files or AWS/database credentials.
 
 ## 11. AWS Deployment
 
-Follow [docs/deployment.md](./docs/deployment.md) for exact commands covering RDS, EC2, private S3, CloudFront, IAM roles, Gunicorn, systemd, Nginx, DNS, and HTTPS.
+The root [vercel.json](./vercel.json) deploys one Django application that serves both the API and the built frontend. The [Vercel deployment guide](./docs/vercel-deployment.md) covers this topology, required environment variables, and network access.
 
-Before AWS deployment:
+The [AWS deployment guide](./docs/deployment.md) remains an alternative topology where Django runs on EC2. Do not apply its EC2-only RDS ingress assumptions to the Vercel-hosted backend.
+
+For the EC2 alternative:
 
 1. Create private RDS MySQL with a restricted application user.
 2. Create private S3 storage and attach an EC2 instance-role policy.
@@ -236,25 +240,17 @@ Before AWS deployment:
 
 ## 12. Vercel Deployment
 
-The committed [frontend/vercel.json](./frontend/vercel.json) rewrites unknown routes to `index.html`.
+Configure the Vercel project from the repository root so it reads [vercel.json](./vercel.json), builds the Vite frontend, and serves it with Django.
 
 ```powershell
-cd frontend
-npm install
 npx vercel login
 npx vercel link
-npx vercel env add VITE_API_BASE_URL production
-npx vercel --prod
+npx vercel dev --local
+npx vercel deploy
+npx vercel deploy --prod
 ```
 
-Set Vercel:
-
-- Root Directory: `frontend`
-- Build Command: `npm run build`
-- Output Directory: `dist`
-- Production variable: `VITE_API_BASE_URL=https://api.example.com/api`
-
-Configure the frontend custom domain and add the exact HTTPS origin to Django CORS and CSRF settings.
+Set the project root to the repository root. Configure the Django environment variables described in [docs/vercel-deployment.md](./docs/vercel-deployment.md); the frontend API base is `/api`.
 
 ## 13. Screenshots
 

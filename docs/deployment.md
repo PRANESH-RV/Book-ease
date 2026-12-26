@@ -1,5 +1,7 @@
 # Deploying BookEase to Vercel and AWS
 
+> This guide describes the split-host topology with a Vercel frontend and Django on AWS EC2. For the single Vercel Django application that serves both the API and built frontend, see [vercel-deployment.md](./vercel-deployment.md). Do not use the EC2-only RDS network assumptions for a Vercel-hosted backend.
+
 The deployment topology is:
 
 - Vercel hosts the React/Vite SPA.
