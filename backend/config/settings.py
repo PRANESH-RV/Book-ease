@@ -1,6 +1,7 @@
 import environ
 from datetime import timedelta
 from pathlib import Path
+from tempfile import gettempdir
 from django.core.exceptions import ImproperlyConfigured
 
 
@@ -85,6 +86,15 @@ DATABASES = {
 if DATABASES['default']['ENGINE'] == 'django.db.backends.mysql':
     DATABASES['default'].setdefault('OPTIONS', {})
     DATABASES['default']['OPTIONS'].setdefault('charset', 'utf8mb4')
+    tidb_ca_cert = env('TIDB_CA_CERT', default='').strip()
+    if tidb_ca_cert:
+        ca_path = Path(gettempdir()) / 'tidb-ca.pem'
+        ca_path.write_text(tidb_ca_cert.replace('\\n', '\n'), encoding='utf-8')
+        DATABASES['default']['OPTIONS'].update({
+            'ssl_ca': str(ca_path),
+            'ssl_verify_cert': True,
+            'ssl_verify_identity': True,
+        })
 
 AUTH_PASSWORD_VALIDATORS = [
     {'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator'},
