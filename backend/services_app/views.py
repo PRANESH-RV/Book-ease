@@ -1,5 +1,6 @@
 from django.db import IntegrityError, transaction
-from django.db.models import Avg, Count, Prefetch, Q
+from django.db.models import Avg, Case, Count, DecimalField, F, Min, Prefetch, Q, When
+from django.db.models.functions import Coalesce
 from rest_framework import generics, serializers
 from rest_framework.pagination import PageNumberPagination
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -18,7 +19,7 @@ from services_app.serializers import CategorySerializer, ServiceCatalogSerialize
 
 
 class ServiceCatalogPagination(PageNumberPagination):
-    page_size = 12
+    page_size = 48
     page_size_query_param = 'page_size'
     max_page_size = 48
 
@@ -64,7 +65,24 @@ class ServiceCatalogView(generics.ListAPIView):
     pagination_class = ServiceCatalogPagination
 
     def get_queryset(self):
-        queryset = _catalog_queryset()
+        queryset = _catalog_queryset().annotate(
+            starting_price=Case(
+                When(
+                    category__code=Category.Code.BARBER_SHOP,
+                    then=Coalesce(Min('barber_details__offerings__price'), F('price')),
+                ),
+                When(
+                    category__code=Category.Code.HOTEL,
+                    then=Coalesce(Min('hotel_details__room_types__price_per_night'), F('price')),
+                ),
+                When(
+                    category__code=Category.Code.FUNCTION_HALL,
+                    then=Coalesce(Min('function_hall_details__price_per_event'), F('price')),
+                ),
+                default=F('price'),
+                output_field=DecimalField(max_digits=12, decimal_places=2),
+            ),
+        )
         filters = ServiceCatalogFilterSerializer(data=self.request.query_params)
         filters.is_valid(raise_exception=True)
         params = filters.validated_data
@@ -81,17 +99,17 @@ class ServiceCatalogView(generics.ListAPIView):
                 | Q(city__icontains=search)
             )
         if 'min_price' in params:
-            queryset = queryset.filter(price__gte=params['min_price'])
+            queryset = queryset.filter(starting_price__gte=params['min_price'])
         if 'max_price' in params:
-            queryset = queryset.filter(price__lte=params['max_price'])
+            queryset = queryset.filter(starting_price__lte=params['max_price'])
         if 'min_rating' in params:
             queryset = queryset.filter(average_rating__gte=params['min_rating'])
 
         sort = params['sort']
         if sort == 'price_asc':
-            return queryset.order_by('price', 'business_name')
+            return queryset.order_by('starting_price', 'business_name')
         if sort == 'price_desc':
-            return queryset.order_by('-price', 'business_name')
+            return queryset.order_by('-starting_price', 'business_name')
         if sort == 'rating':
             return queryset.order_by('-average_rating', '-review_count', 'business_name')
         return queryset.order_by('-average_rating', '-review_count', 'business_name')

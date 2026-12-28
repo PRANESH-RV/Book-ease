@@ -131,7 +131,7 @@ export default function ServiceCatalogPage({ category }) {
     setSearchParams(next);
   }
 
-  const pageSize = 12;
+  const pageSize = 48;
   const pageCount = Math.ceil(totalServices / pageSize);
 
   return (

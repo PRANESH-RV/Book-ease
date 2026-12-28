@@ -167,14 +167,19 @@ class Command(BaseCommand):
                 },
             )
 
-        Review.objects.get_or_create(
-            customer=customer,
-            service=barber,
-            defaults={
-                'rating': 5,
-                'review': 'Friendly service and an easy appointment experience.',
-            },
-        )
+        for service, rating, review_text in [
+            (barber, 5, 'Friendly service and an easy appointment experience.'),
+            (hotel, 5, 'Comfortable rooms and a smooth, welcoming check-in.'),
+            (hall, 4, 'A spacious venue with helpful staff and great event facilities.'),
+        ]:
+            Review.objects.get_or_create(
+                customer=customer,
+                service=service,
+                defaults={
+                    'rating': rating,
+                    'review': review_text,
+                },
+            )
 
         self.stdout.write(
             self.style.SUCCESS(

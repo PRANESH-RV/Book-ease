@@ -153,7 +153,7 @@ class ServiceCatalogApiTests(TestCase):
         self.assertEqual(response.data['results'], [])
 
     def test_catalog_filters_prices_and_returns_stable_pages(self):
-        for index in range(13):
+        for index in range(49):
             Service.objects.create(
                 category=self.service.category,
                 business_name=f'Catalog place {index:02}',
@@ -173,13 +173,84 @@ class ServiceCatalogApiTests(TestCase):
         invalid_filter = self.client.get('/api/services/', {'min_rating': '6'})
 
         self.assertEqual(first_page.status_code, 200)
-        self.assertEqual(first_page.data['count'], 13)
-        self.assertEqual(len(first_page.data['results']), 12)
+        self.assertEqual(first_page.data['count'], 49)
+        self.assertEqual(len(first_page.data['results']), 48)
         self.assertIsNone(first_page.data['previous'])
         self.assertEqual(second_page.status_code, 200)
         self.assertEqual(len(second_page.data['results']), 1)
         self.assertEqual(invalid_range.status_code, 400)
         self.assertEqual(invalid_filter.status_code, 400)
+
+    def test_catalog_price_filters_and_sort_use_category_starting_prices(self):
+        self.service.price = Decimal('100.00')
+        self.service.save(update_fields=['price', 'updated_at'])
+
+        hotel_category = Category.objects.create(
+            code=Category.Code.HOTEL,
+            name='Hotel',
+        )
+        hotel = Service.objects.create(
+            category=hotel_category,
+            business_name='Price Test Hotel',
+            description='A hotel with room pricing.',
+            address='20 Harbor Avenue',
+            city='Portland',
+            price=Decimal('5.00'),
+        )
+        hotel_details = HotelDetails.objects.create(service=hotel)
+        HotelRoomType.objects.create(
+            details=hotel_details,
+            room_type='Queen Room',
+            room_capacity=2,
+            price_per_night=Decimal('145.00'),
+            total_rooms=4,
+        )
+
+        hall_category = Category.objects.create(
+            code=Category.Code.FUNCTION_HALL,
+            name='Function Hall',
+        )
+        hall = Service.objects.create(
+            category=hall_category,
+            business_name='Price Test Hall',
+            description='A hall with event pricing.',
+            address='30 Garden Lane',
+            city='Portland',
+            price=Decimal('10000.00'),
+        )
+        FunctionHallDetails.objects.create(
+            service=hall,
+            capacity=120,
+            event_types=['Wedding'],
+            price_per_event=Decimal('2400.00'),
+            facilities=['Parking'],
+        )
+
+        barber_filter = self.client.get('/api/services/', {
+            'min_price': '25.00',
+            'max_price': '30.00',
+        })
+        hotel_filter = self.client.get('/api/services/', {
+            'min_price': '140.00',
+            'max_price': '150.00',
+        })
+        price_sorted = self.client.get('/api/services/', {
+            'sort': 'price_asc',
+            'page_size': 48,
+        })
+
+        self.assertEqual(
+            [item['id'] for item in barber_filter.data['results']],
+            [self.service.pk],
+        )
+        self.assertEqual(
+            [item['id'] for item in hotel_filter.data['results']],
+            [hotel.pk],
+        )
+        self.assertEqual(
+            [item['id'] for item in price_sorted.data['results']],
+            [self.service.pk, hotel.pk, hall.pk],
+        )
 
     def test_customer_reviews_require_completed_booking_and_update_catalog_rating(self):
         customer = User.objects.create_user(
